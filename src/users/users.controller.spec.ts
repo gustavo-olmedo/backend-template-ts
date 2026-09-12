@@ -127,17 +127,24 @@ describe('UsersController', () => {
     ).rejects.toThrow(BadRequestException);
   });
 
+  it('should reject passwords shorter than eight characters', async () => {
+    await expect(
+      controller.updatePassword({}, 'short', 'short'),
+    ).rejects.toThrow(BadRequestException);
+    expect(mockAuthIdentitiesService.upsertPassword).not.toHaveBeenCalled();
+  });
+
   it('should update password if match', async () => {
     const id = 'user-id';
     const user = { id };
     mockAuthService.getUserId.mockResolvedValue(id);
     mockUsersService.findOne.mockResolvedValue(user);
 
-    const result = await controller.updatePassword({}, 'pass123', 'pass123');
+    const result = await controller.updatePassword({}, 'pass1234', 'pass1234');
 
     expect(mockAuthIdentitiesService.upsertPassword).toHaveBeenCalledWith(
       user,
-      'pass123',
+      'pass1234',
     );
     expect(result).toEqual(user);
   });

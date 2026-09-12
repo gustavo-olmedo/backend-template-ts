@@ -117,8 +117,7 @@ export class UsersController {
     return this.usersService.findOne({ id }, ['role']);
   }
 
-  @HasPermission('users')
-  @Patch('info')
+  @Patch('me/info')
   async updateInfo(@Req() request, @Body() body: UserUpdateInfoDto) {
     const id = await this.authService.getUserId(request);
     await this.usersService.update(id, {
@@ -127,13 +126,15 @@ export class UsersController {
     return this.usersService.findOne({ id });
   }
 
-  @HasPermission('users')
-  @Patch('password')
+  @Patch('me/password')
   async updatePassword(
     @Req() request,
     @Body('password') password: string,
     @Body('passwordConfirm') passwordConfirm: string,
   ) {
+    if (!password || password.length < 8) {
+      throw new BadRequestException('Password must be at least 8 characters');
+    }
     if (password !== passwordConfirm) {
       throw new BadRequestException('Password do not match!');
     }
@@ -164,7 +165,7 @@ export class UsersController {
     return this.usersService.delete(id);
   }
 
-  @Patch('avatar')
+  @Patch('me/avatar')
   @Throttle({ default: { ttl: 60, limit: 5 } })
   @UseInterceptors(FileInterceptor('avatar', multerMemory))
   async updateAvatar(

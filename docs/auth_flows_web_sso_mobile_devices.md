@@ -146,7 +146,7 @@ NextAuth callback URL in Google Cloud Console.
   does not reveal whether an email exists.
 - `POST /api/set-password` accepts `type: "invite" | "reset"`, validates and
   consumes the token, and upserts the password identity.
-- `PATCH /api/users/password` updates the authenticated user's password
+- `PATCH /api/users/me/password` updates the authenticated user's password
   identity.
 
 Password tokens are stored as SHA-256 hashes, expire after 48 hours by default, and are

@@ -140,7 +140,9 @@ curl -X POST http://localhost:8000/api/sso/google \
 
 ### GET `/user` _(Auth required)_
 
-Current user profile.
+Current user profile, including the assigned role and its effective
+permissions. The frontend can use these permissions for navigation and UX;
+the backend remains the authorization authority.
 
 ```bash
 curl http://localhost:8000/api/user \
@@ -335,12 +337,12 @@ curl -X PUT http://localhost:8000/api/users/<USER_ID> \
 
 ---
 
-### PATCH `/users/info`
+### PATCH `/users/me/info`
 
 Update the current user's profile.
 
 ```bash
-curl -X PATCH http://localhost:8000/api/users/info \
+curl -X PATCH http://localhost:8000/api/users/me/info \
   -b cookies.txt \
   -H "Content-Type: application/json" \
   -d '{ "firstName": "Alice", "lastName": "Doe", "email": "alice@mail.com" }'
@@ -348,12 +350,12 @@ curl -X PATCH http://localhost:8000/api/users/info \
 
 ---
 
-### PATCH `/users/password`
+### PATCH `/users/me/password`
 
 Change current user's password.
 
 ```bash
-curl -X PATCH http://localhost:8000/api/users/password \
+curl -X PATCH http://localhost:8000/api/users/me/password \
   -b cookies.txt \
   -H "Content-Type: application/json" \
   -d '{ "password": "NewPassw0rd!", "passwordConfirm": "NewPassw0rd!" }'
@@ -363,12 +365,12 @@ curl -X PATCH http://localhost:8000/api/users/password \
 
 ---
 
-### PATCH `/users/avatar`
+### PATCH `/users/me/avatar`
 
 Upload/replace avatar (`multipart/form-data`).
 
 ```bash
-curl -X PATCH http://localhost:8000/api/users/avatar \
+curl -X PATCH http://localhost:8000/api/users/me/avatar \
   -b cookies.txt \
   -F "avatar=@/path/to/image.jpg"
 ```
