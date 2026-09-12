@@ -1,4 +1,4 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Request, Response } from 'express';
@@ -146,7 +146,7 @@ describe('AuthController', () => {
     );
   });
 
-  it('throws NotFoundException when the login user does not exist', async () => {
+  it('returns the same invalid-credentials error for a missing user', async () => {
     usersService.findOne.mockResolvedValue(null);
 
     await expect(
@@ -155,7 +155,7 @@ describe('AuthController', () => {
         {} as Request,
         {} as Response,
       ),
-    ).rejects.toThrow(NotFoundException);
+    ).rejects.toThrow(BadRequestException);
   });
 
   it('throws BadRequestException for an incorrect password', async () => {
@@ -180,6 +180,7 @@ describe('AuthController', () => {
     await expect(controller.me(request)).resolves.toEqual(user);
     expect(usersService.findOne).toHaveBeenCalledWith({ id: 'user-id' }, [
       'role',
+      'role.permissions',
     ]);
   });
 

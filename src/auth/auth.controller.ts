@@ -4,7 +4,6 @@ import {
   ClassSerializerInterceptor,
   Controller,
   Get,
-  NotFoundException,
   Post,
   Req,
   Res,
@@ -75,7 +74,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const user = await this.usersService.findOne({ email: body.email });
-    if (!user) throw new NotFoundException('User not found');
+    if (!user) throw new BadRequestException('Invalid credentials');
     const ok = await this.authIdentitiesService.comparePassword(
       user,
       body.password,
@@ -149,7 +148,8 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const refresh = req.cookies['refresh_token'];
+    const refresh =
+      req.cookies[process.env.AUTH_REFRESH_COOKIE_NAME ?? 'refresh_token'];
     if (!refresh) throw new BadRequestException('Missing refresh token');
 
     // Verifica firma y extrae claims
@@ -188,7 +188,8 @@ export class AuthController {
 
   @Post('logout')
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const refresh = req.cookies['refresh_token'];
+    const refresh =
+      req.cookies[process.env.AUTH_REFRESH_COOKIE_NAME ?? 'refresh_token'];
     if (refresh) {
       try {
         const payload = await this.jwtService.verifyAsync(refresh);
@@ -325,7 +326,7 @@ export class AuthController {
   @Get('user')
   async me(@Req() req: Request) {
     const id = await this.authService.getUserId(req);
-    return this.usersService.findOne({ id }, ['role']);
+    return this.usersService.findOne({ id }, ['role', 'role.permissions']);
   }
 
   @Post('forgot-password')

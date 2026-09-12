@@ -1,7 +1,6 @@
 import {
   CanActivate,
   ExecutionContext,
-  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -15,16 +14,20 @@ export class AuthGuard implements CanActivate {
     const req = context.switchToHttp().getRequest<RequestWithId>();
     try {
       const request = context.switchToHttp().getRequest();
-      const jwt = request.cookies[process.env.AUTH_COOKIE_NAME!];
+      const accessCookieName =
+        process.env.AUTH_COOKIE_NAME ?? 'access_token';
+      const jwt = request.cookies[accessCookieName];
       if (!jwt) throw new UnauthorizedException();
 
       const payload = await this.jwtService.verifyAsync(jwt);
+      if (payload.typ !== accessCookieName) {
+        throw new UnauthorizedException();
+      }
       req.userId = payload.sub;
 
-      return payload;
-    } catch (err) {
-      console.error('JWT verification error:', err);
-      throw new ForbiddenException();
+      return true;
+    } catch {
+      throw new UnauthorizedException();
     }
   }
 }
