@@ -11,7 +11,6 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { Response, Request } from 'express';
-import * as bcrypt from 'bcryptjs';
 import { OAuth2Client } from 'google-auth-library';
 import { JwtService } from '@nestjs/jwt';
 import { randomUUID } from 'crypto';
@@ -30,6 +29,7 @@ import { LoginDto } from './dtos/login.dto';
 import { Device } from '../devices/models/device.entity';
 import { DevicesService } from '../devices/devices.service';
 import { LoginSSODto } from './dtos/login-sso.dto';
+import { User } from '../users/models/user.entity';
 
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID!;
 const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
@@ -49,6 +49,19 @@ export class AuthController {
     private mailService: MailService,
     private devicesService: DevicesService,
   ) {}
+
+  /** Sign tokens for a new session id, then store the session once. */
+  private async startSession(user: User, req: Request, device?: Device) {
+    const sessionId = randomUUID();
+    const access = await this.authService.signAccessToken(user, sessionId); // 15m
+    const refresh = await this.authService.signRefreshToken(user, sessionId); // 30d
+    await this.sessionsService.create(sessionId, user, refresh, {
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+      device,
+    });
+    return { access, refresh };
+  }
 
   @Post('register')
   async register(@Body() body: RegisterDto) {
@@ -99,46 +112,9 @@ export class AuthController {
       );
     }
 
-    // Run the DB parts atomically
-    const { access, refresh } = await this.sessionsService.withTransaction(
-      async (sessionRepository) => {
-        // INSERT shell session (DB generates id)
-        const placeholderHash = await bcrypt.hash(
-          `placeholder:${randomUUID()}`,
-          Number(process.env.BCRYPT_COST) || 12,
-        );
-        const expires = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-        const shell = await sessionRepository.save(
-          sessionRepository.create({
-            user,
-            refreshTokenHash: placeholderHash,
-            expiresAt: expires,
-            ip: req.ip,
-            userAgent: req.headers['user-agent'] as string | undefined,
-            device,
-          }),
-        );
+    const { access, refresh } = await this.startSession(user, req, device);
 
-        // Sign tokens ONCE with the real session id
-        const access = await this.authService.signAccessToken(user, shell.id); // e.g. 15m
-        const refresh = await this.authService.signRefreshToken(user, shell.id); // e.g. 30d
-
-        // UPDATE row with the real refresh hash
-        await sessionRepository.update(
-          { id: shell.id },
-          {
-            refreshTokenHash: await bcrypt.hash(
-              refresh,
-              Number(process.env.BCRYPT_COST) || 12,
-            ),
-          },
-        );
-
-        return { access, refresh };
-      },
-    );
-
-    // Only set cookies after the tx succeeds
+    // Only set cookies once the session is stored
     this.authService.setAuthCookies(res, access, refresh);
     return { user, accessToken: access };
   }
@@ -278,46 +254,9 @@ export class AuthController {
       );
     }
 
-    // Run the DB parts atomically
-    const { access, refresh } = await this.sessionsService.withTransaction(
-      async (sessionRepository) => {
-        // INSERT shell session (DB generates id)
-        const placeholderHash = await bcrypt.hash(
-          `placeholder:${randomUUID()}`,
-          Number(process.env.BCRYPT_COST) || 12,
-        );
-        const expires = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-        const shell = await sessionRepository.save(
-          sessionRepository.create({
-            user,
-            refreshTokenHash: placeholderHash,
-            expiresAt: expires,
-            ip: req.ip,
-            userAgent: req.headers['user-agent'] as string | undefined,
-            device,
-          }),
-        );
+    const { access, refresh } = await this.startSession(user, req, device);
 
-        // Sign tokens ONCE with the real session id
-        const access = await this.authService.signAccessToken(user, shell.id); // e.g. 15m
-        const refresh = await this.authService.signRefreshToken(user, shell.id); // e.g. 30d
-
-        // UPDATE row with the real refresh hash
-        await sessionRepository.update(
-          { id: shell.id },
-          {
-            refreshTokenHash: await bcrypt.hash(
-              refresh,
-              Number(process.env.BCRYPT_COST) || 12,
-            ),
-          },
-        );
-
-        return { access, refresh };
-      },
-    );
-
-    // Only set cookies after the tx succeeds
+    // Only set cookies once the session is stored
     this.authService.setAuthCookies(res, access, refresh);
     return { user, accessToken: access };
   }

@@ -2,7 +2,6 @@ import { BadRequestException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Request, Response } from 'express';
-import * as bcrypt from 'bcryptjs';
 import { AuthIdentitiesService } from './auth-identities.service';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
@@ -12,8 +11,6 @@ import { DevicesService } from '../devices/devices.service';
 import { MailService } from '../mail/mail.service';
 import { RolesService } from '../roles/roles.service';
 import { UsersService } from '../users/users.service';
-
-jest.mock('bcryptjs', () => ({ hash: jest.fn() }));
 
 describe('AuthController', () => {
   let controller: AuthController;
@@ -27,7 +24,6 @@ describe('AuthController', () => {
     clearAuthCookies: jest.fn(),
   };
   const sessionsService = {
-    withTransaction: jest.fn(),
     isValid: jest.fn(),
     create: jest.fn(),
     rotate: jest.fn(),
@@ -110,19 +106,10 @@ describe('AuthController', () => {
       headers: { 'user-agent': 'jest' },
     } as unknown as Request;
     const response = {} as Response;
-    const sessionRepository = {
-      create: jest.fn().mockReturnValue({ user }),
-      save: jest.fn().mockResolvedValue({ id: 'session-id' }),
-      update: jest.fn().mockResolvedValue(undefined),
-    };
     usersService.findOne.mockResolvedValue(user);
     identitiesService.comparePassword.mockResolvedValue(true);
-    (bcrypt.hash as jest.Mock).mockResolvedValue('hashed');
     authService.signAccessToken.mockResolvedValue('access-token');
     authService.signRefreshToken.mockResolvedValue('refresh-token');
-    sessionsService.withTransaction.mockImplementation((callback) =>
-      callback(sessionRepository),
-    );
 
     await expect(
       controller.login(
@@ -131,6 +118,15 @@ describe('AuthController', () => {
         response,
       ),
     ).resolves.toEqual({ user, accessToken: 'access-token' });
+    // Both tokens carry the id the session is stored with.
+    const sessionId = authService.signAccessToken.mock.calls[0][1] as string;
+    expect(authService.signRefreshToken).toHaveBeenCalledWith(user, sessionId);
+    expect(sessionsService.create).toHaveBeenCalledWith(
+      sessionId,
+      user,
+      'refresh-token',
+      { ip: '127.0.0.1', userAgent: 'jest', device: undefined },
+    );
     expect(identitiesService.comparePassword).toHaveBeenCalledWith(
       user,
       'plaintext',

@@ -40,7 +40,7 @@ This document explains what **auth_identities**, **sessions**, and **devices** r
 
 **Stores**
 
-- `refreshTokenHash` — hash of the refresh token (never store the raw token).
+- `refreshTokenHash` — SHA-256 hash of the current refresh token (never store the raw token; bcrypt would only compare its first 72 bytes).
 - `expiresAt` — when the session naturally expires.
 - `revokedAt` — set when the session is invalidated (logout or a security action).
 - `ip`, `userAgent` — context for security/auditing.
