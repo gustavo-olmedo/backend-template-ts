@@ -8,6 +8,7 @@ import { IsNull, Repository } from 'typeorm';
 
 import { Device, DevicePlatform, PushProvider } from './models/device.entity';
 import { User } from '../users/models/user.entity';
+import { Session } from '../auth/models/session.entity';
 
 @Injectable()
 export class DevicesService {
@@ -54,9 +55,10 @@ export class DevicesService {
     return this.devicesRepository.save(device);
   }
 
-  async heartbeat(user: User, appInstanceId: string) {
+  /** Bumps lastSeenAt for an active device. Revoked devices are ignored. */
+  async heartbeat(user: Pick<User, 'id'>, appInstanceId: string) {
     await this.devicesRepository.update(
-      { appInstanceId, user: { id: user.id } },
+      { appInstanceId, user: { id: user.id }, revokedAt: IsNull() },
       { lastSeenAt: new Date() },
     );
   }
@@ -121,10 +123,30 @@ export class DevicesService {
     });
   }
 
-  async revoke(user: User, id: string) {
-    await this.devicesRepository.update(
-      { id, user: { id: user.id } },
-      { revokedAt: new Date() },
-    );
+  /**
+   * Revokes a device owned by the user and every active session tied to it,
+   * so its refresh tokens stop working. Signing in again from the same app
+   * instance registers it again with a new session.
+   */
+  async revoke(user: Pick<User, 'id'>, id: string): Promise<void> {
+    const device = await this.devicesRepository.findOne({
+      where: { id, user: { id: user.id } },
+      select: ['id', 'revokedAt'] as (keyof Device)[],
+    });
+    if (!device) throw new NotFoundException('Device not found');
+    if (device.revokedAt) return;
+
+    const now = new Date();
+    await this.devicesRepository.manager.transaction(async (manager) => {
+      await manager
+        .getRepository(Device)
+        .update({ id: device.id }, { revokedAt: now });
+      await manager
+        .getRepository(Session)
+        .update(
+          { device: { id: device.id }, revokedAt: IsNull() },
+          { revokedAt: now },
+        );
+    });
   }
 }

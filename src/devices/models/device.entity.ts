@@ -6,6 +6,7 @@ import {
   Index,
   ManyToOne,
   PrimaryGeneratedColumn,
+  UpdateDateColumn,
 } from 'typeorm';
 
 export type DevicePlatform = 'ios' | 'android' | 'web';
@@ -54,5 +55,5 @@ export class Device {
   @Column({ type: 'timestamptz', nullable: true }) revokedAt?: Date | null;
 
   @CreateDateColumn() createdAt: Date;
-  @CreateDateColumn() updatedAt: Date;
+  @UpdateDateColumn() updatedAt: Date;
 }

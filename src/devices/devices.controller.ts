@@ -5,17 +5,20 @@ import {
   Delete,
   Get,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Req,
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard } from '../auth/auth/auth.guard';
+import { RequestWithId } from '../auth/interfaces/request-with-id.interface';
 import { DevicesService } from './devices.service';
 import { RegisterDeviceDto } from './dtos/register-device.dto';
 import { UsersService } from '../users/users.service';
 import { HeartbeatDto } from './dtos/heartbeat.dto';
 import { UpdateTokenDto } from './dtos/update-token.dto';
+import { DeviceResponse, toDeviceResponse } from './dtos/device-response.dto';
 
 @UseGuards(AuthGuard)
 @Controller('devices')
@@ -26,7 +29,8 @@ export class DevicesController {
   ) {}
 
   @Post('register')
-  async register(@Req() req, @Body() body: RegisterDeviceDto) {
+  async register(@Req() req: RequestWithId, @Body() body: RegisterDeviceDto) {
+    // Registration creates a row linked to the user, so make sure it exists.
     const user = await this.usersService.findOne({ id: req.userId });
     if (!user) throw new BadRequestException('User not found.');
 
@@ -46,41 +50,45 @@ export class DevicesController {
     return { id: device.id };
   }
 
-  @Post('heartbeat') // App foreground/resume events (mobile), or periodically (e.g. every 24h) while the app is active. Web: on page load or visibility change (optional)
-  async heartbeat(@Req() req, @Body() body: HeartbeatDto) {
-    const user = await this.usersService.findOne({ id: req.userId });
-    if (!user) throw new BadRequestException('User not found.');
-
-    await this.devicesService.heartbeat(user, body.appInstanceId);
-
+  // Mobile: on foreground/resume. Web: on page load or visibility change,
+  // throttled by the client.
+  @Post('heartbeat')
+  async heartbeat(@Req() req: RequestWithId, @Body() body: HeartbeatDto) {
+    await this.devicesService.heartbeat(currentUser(req), body.appInstanceId);
     return { ok: true };
   }
 
   @Patch(':id/token')
   async updateToken(
-    @Req() req,
-    @Param('id') id: string,
+    @Req() req: RequestWithId,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() body: UpdateTokenDto,
   ) {
-    const user = await this.usersService.findOne({ id: req.userId });
-    if (!user) throw new BadRequestException('User not found.');
-    await this.devicesService.updateToken(user, id, body.pushToken ?? null);
+    await this.devicesService.updateToken(
+      currentUser(req),
+      id,
+      body.pushToken ?? null,
+    );
     return { ok: true };
   }
 
   @Get()
-  async list(@Req() req) {
-    const user = await this.usersService.findOne({ id: req.userId });
-    if (!user) throw new BadRequestException('User not found.');
-    return this.devicesService.listForUser(user);
+  async list(@Req() req: RequestWithId): Promise<DeviceResponse[]> {
+    const devices = await this.devicesService.listForUser(currentUser(req));
+    return devices.map(toDeviceResponse);
   }
 
   @Delete(':id')
-  async revoke(@Req() req, @Param('id') id: string) {
-    const user = await this.usersService.findOne({ id: req.userId });
-    if (!user) throw new BadRequestException('User not found.');
-    await this.devicesService.revoke(user, id);
-    // Optionally also revoke sessions tied to this device inside the service.
+  async revoke(
+    @Req() req: RequestWithId,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.devicesService.revoke(currentUser(req), id);
     return { ok: true };
   }
+}
+
+// AuthGuard always sets userId; this narrows the type for the service calls.
+function currentUser(req: RequestWithId): { id: string } {
+  return { id: req.userId as string };
 }
